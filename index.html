@@ -125,8 +125,8 @@ function setup(){
   <section class="panel"><h2>מגדירים משחק</h2>
   <p class="small" style="margin:10px 0 0">רשימות שירים</p>
   <div class="lists">${Object.keys(NAMES).map(k=>`<label class="chk"><input type="checkbox" id="l-${k}" data-l="${k}" ${S.lists[k]?'checked':''}><span><b>${NAMES[k]}</b><br><span class="small">${LISTS[k].length} שירים</span></span></label>`).join('')}</div>
-  <p class="small" style="margin:0">שחקנים או קבוצות</p>
-  <div class="players">${S.names.map((n,i)=>`<div class="row"><input type="text" id="p-${i}" data-p="${i}" value="${esc(n)}" placeholder="שחקן ${i+1}" maxlength="20">${S.names.length>2?`<button class="ghost" data-rm="${i}" aria-label="הסר">✕</button>`:''}</div>`).join('')}</div>
+  <p class="small" style="margin:0">שחקנים או קבוצות (אפשר גם לבד: השאירו שחקן אחד)</p>
+  <div class="players">${S.names.map((n,i)=>`<div class="row"><input type="text" id="p-${i}" data-p="${i}" value="${esc(n)}" placeholder="שחקן ${i+1}" maxlength="20">${S.names.length>1?`<button class="ghost" data-rm="${i}" aria-label="הסר">✕</button>`:''}</div>`).join('')}</div>
   <div class="row"><button class="ghost" id="add" ${S.names.length>=10?'disabled':''}>+ שחקן</button></div>
   <div class="row" style="margin-top:16px;gap:16px">
    <label style="width:150px"><span class="small">קלפים לניצחון</span><input type="number" id="goal" min="3" max="20" value="${S.goal}"></label>
@@ -151,7 +151,7 @@ function setup(){
 function start(){
   let deck=[];for(const k in NAMES)if(S.lists[k])deck=deck.concat(LISTS[k]);
   const seen=new Set();deck=shuffle(deck.filter(t=>!seen.has(t[0])&&seen.add(t[0])));
-  S.players=S.names.map((n,i)=>({name:n.trim()||'שחקן '+(i+1),tl:[deck.pop()],tok:S.useTok!==false?S.tokens:0}));
+  S.players=S.names.map((n,i)=>({name:n.trim()||'שחקן '+(i+1),tl:[deck.pop()],miss:0,tok:S.useTok!==false?S.tokens:0}));
   Object.assign(S,{phase:'turn',deck,cur:0,song:deck.pop(),pick:null,res:null,played:false});
   render();
 }
@@ -169,8 +169,8 @@ function turn(){
     else line+=`<button class="slot ${S.pick===i?'sel':''}" data-s="${i}" ${r?'disabled':''} ><small>${i===0?'לפני '+yr(s[0]):i===s.length?'אחרי '+yr(s[i-1]):'בין '+yr(s[i-1])+' ל־'+yr(s[i])}</small></button>`;
     if(i<s.length)line+=card(show(s[i]));
   }
-  app.innerHTML=`<div class="top"><h2>התור של ${esc(p.name)}</h2>
-   <div class="score">${S.players.map((q,i)=>`<span class="chip ${i===S.cur?'on':''}">${esc(q.name)} · ${q.tl.length}/${S.goal}${TK?` · ${q.tok} אסימונים`:''}</span>`).join('')}</div></div>
+  app.innerHTML=`<div class="top"><h2>${S.players.length===1?'הציר שלך':'התור של '+esc(p.name)}</h2>
+   <div class="score">${S.players.map((q,i)=>`<span class="chip ${i===S.cur?'on':''}">${esc(q.name)} · ${q.tl.length}/${S.goal}${S.players.length===1?` · ${q.miss||0} טעויות`:''}${TK?` · ${q.tok} אסימונים`:''}</span>`).join('')}</div></div>
   <section class="panel"><div class="stage">${HOSTED&&!r?`<div class="dwrap">${disc(spPlaying)}<div id="sph"></div></div>`:disc(S.played&&!r)}
    <div>${r?`<div class="reveal ${r}"><div class="big">${r==='ok'?'נכון!':'לא הפעם'}</div>
      <p style="margin:6px 0"><b>${esc(t[1])}</b> · ${esc(t[2])} · <b>${yr(t)}</b></p>
@@ -200,7 +200,7 @@ function turn(){
 function draw(){if(!S.deck.length){S.deck=shuffle(S.used||[]);S.used=[]}return S.deck.pop()}
 function next(){
   const p=S.players[S.cur];
-  if(S.res==='ok')p.tl.push(S.song);else(S.used=S.used||[]).push(S.song);
+  if(S.res==='ok')p.tl.push(S.song);else{(S.used=S.used||[]).push(S.song);p.miss=(p.miss||0)+1}
   if(p.tl.length>=S.goal){S.phase='over';S.win=S.cur;return render()}
   S.cur=(S.cur+1)%S.players.length;
   Object.assign(S,{song:draw(),pick:null,res:null,played:false,gotTok:0});
@@ -209,8 +209,8 @@ function next(){
 }
 function over(){
   const w=S.win!=null?S.players[S.win]:null;
-  app.innerHTML=`<section class="hero"><div><h1>${w?esc(w.name)+' ניצח/ה!':'נגמרו השירים'}</h1>
-   <p>${S.players.map(q=>`${esc(q.name)}: ${q.tl.length} קלפים`).join(' · ')}</p>
+  app.innerHTML=`<section class="hero"><div><h1>${S.players.length===1?(w?'סיימת!':'נגמרו השירים'):w?esc(w.name)+' ניצח/ה!':'נגמרו השירים'}</h1>
+   <p>${S.players.length===1?`${S.players[0].tl.length} קלפים בציר, ${S.players[0].miss||0} טעויות בדרך. נסו לשבור את השיא!`:S.players.map(q=>`${esc(q.name)}: ${q.tl.length} קלפים`).join(' · ')}</p>
    <div class="row"><button class="pink" id="again">עוד סיבוב</button><button class="ghost" id="setup">הגדרות</button></div></div>${disc(true)}</section>
    ${w?`<section class="panel"><h2>הציר המנצח</h2><div class="tl">${sorted(w.tl).map(t=>card([t[0],t[1],t[2],yr(t)])).join('')}</div></section>`:''}`;
   $('#again').onclick=start;
